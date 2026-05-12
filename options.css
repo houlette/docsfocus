@@ -1,0 +1,138 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Google Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px;
+  color: #202124;
+  background: #f8f9fa;
+  min-height: 100vh;
+}
+
+.page {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 24px 48px;
+}
+
+/* ── Header ── */
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 32px 0 24px;
+  border-bottom: 1px solid #e8eaed;
+  margin-bottom: 28px;
+}
+.logo { font-size: 22px; color: #1a73e8; }
+h1 { font-size: 20px; font-weight: 500; }
+
+/* ── Sections ── */
+section {
+  background: #fff;
+  border: 1px solid #e8eaed;
+  border-radius: 8px;
+  padding: 20px 24px;
+  margin-bottom: 16px;
+}
+h2 {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #5f6368;
+  margin-bottom: 16px;
+}
+
+/* ── Fields ── */
+.field { margin-bottom: 4px; }
+
+label {
+  display: block;
+  font-weight: 500;
+  color: #3c4043;
+  margin-bottom: 8px;
+}
+
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+input[type="number"] {
+  width: 72px;
+  padding: 8px 10px;
+  border: 1px solid #dadce0;
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #202124;
+  background: #fff;
+  -moz-appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+input[type="number"]:focus {
+  outline: none;
+  border-color: #1a73e8;
+  box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.15);
+}
+
+.unit { color: #5f6368; font-size: 13px; }
+
+.hint {
+  font-size: 12px;
+  color: #5f6368;
+  margin-top: 8px;
+  line-height: 1.5;
+}
+.hint a { color: #1a73e8; }
+
+.body-text {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #3c4043;
+  margin-bottom: 8px;
+}
+
+kbd {
+  display: inline-block;
+  padding: 2px 7px;
+  background: #f1f3f4;
+  border: 1px solid #dadce0;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: monospace;
+  color: #3c4043;
+}
+
+/* ── Actions ── */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+button {
+  padding: 9px 22px;
+  background: #1a73e8;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+button:hover { background: #1765cc; }
+button:active { background: #185abc; }
+
+.status {
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 20px;
+}
+.status.ok  { color: #188038; }
+.status.err { color: #d93025; }

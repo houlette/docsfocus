@@ -1,0 +1,346 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  width: 240px;
+  font-family: 'Google Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px;
+  color: #202124;
+  background: #fff;
+}
+
+.hidden { display: none !important; }
+
+/* ── Not-a-Docs-tab placeholder ── */
+.not-docs {
+  padding: 32px 20px;
+  text-align: center;
+  color: #5f6368;
+}
+.not-docs-icon { font-size: 28px; color: #1a73e8; margin-bottom: 12px; }
+.not-docs p { line-height: 1.6; font-size: 13px; }
+
+/* ── Header ── */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid #e8eaed;
+}
+.logo { font-size: 17px; color: #1a73e8; }
+h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.1px; }
+
+/* ── Sections ── */
+.section {
+  padding: 14px 16px;
+  border-bottom: 1px solid #e8eaed;
+}
+
+/* ── Row layout ── */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ── Labels ── */
+.label { font-weight: 500; color: #3c4043; }
+.sublabel { font-size: 12px; color: #5f6368; margin-top: 2px; }
+.shortcut-hint {
+  font-size: 11px;
+  color: #9aa0a6;
+  margin-top: 8px;
+}
+
+/* ── Pill toggle switch ── */
+.pill-toggle {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border-radius: 12px;
+  border: none;
+  background: #dadce0;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  flex-shrink: 0;
+}
+.pill-toggle[aria-pressed="true"] { background: #1a73e8; }
+.pill-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  transition: transform 0.2s ease;
+}
+.pill-toggle[aria-pressed="true"] .pill-knob { transform: translateX(18px); }
+
+/* loading state */
+.pill-toggle:disabled { opacity: 0.6; cursor: default; }
+
+/* ── Word count section ── */
+.wc-count-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+#wcCount {
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #1a73e8;
+  min-width: 2ch;
+  text-align: right;
+}
+
+.wc-sep { color: #9aa0a6; font-size: 12px; }
+
+.wc-goal {
+  width: 44px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #5f6368;
+  font-size: 12px;
+  font-family: inherit;
+  text-align: left;
+  padding: 1px 3px;
+  outline: none;
+  /* hide the spinner arrows */
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.wc-goal::-webkit-inner-spin-button,
+.wc-goal::-webkit-outer-spin-button { display: none; }
+.wc-goal:hover  { border-color: #dadce0; background: #f8f9fa; }
+.wc-goal:focus  { border-color: #1a73e8; background: #fff; color: #1a73e8; }
+
+.wc-bar-wrap {
+  margin-top: 8px;
+  height: 3px;
+  background: #e8eaed;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.wc-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: #1a73e8;
+  border-radius: 2px;
+  transition: width 0.5s ease, background 0.3s ease;
+}
+.wc-bar-fill.reached { background: #34a853; }
+
+.wc-status {
+  font-size: 11px;
+  color: #9aa0a6;
+  margin-top: 5px;
+  min-height: 14px;
+}
+.wc-status.reached { color: #34a853; font-weight: 500; }
+
+/* ── Streak badges ── */
+.streak-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+  flex-wrap: wrap;
+}
+
+.streak-badge {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 999px;
+  line-height: 1.4;
+}
+
+.streak-flow {
+  background: #fef3e2;
+  color: #b45309;
+}
+
+.streak-daily {
+  background: #e6f4ea;
+  color: #137333;
+}
+
+/* ── Timer section ── */
+.timer-section { display: none; }
+.timer-section.visible { display: block; }
+
+.timer-row { margin-bottom: 12px; }
+
+.timer-display {
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 400;
+  color: #1a73e8;
+  letter-spacing: 1px;
+}
+
+/* ── Timer button row ── */
+.timer-btns {
+  display: flex;
+  gap: 8px;
+}
+.timer-btns .btn { flex: 1; }
+
+/* Pause button — neutral by default, accent when it becomes Resume */
+.btn-pause        { color: #5f6368; border-color: #dadce0; }
+.btn-pause:hover  { background: #f8f9fa; }
+.btn-pause.resume { color: #1a73e8; border-color: #c5d9f8; background: #e8f0fe; }
+.btn-pause.resume:hover { background: #d2e3fc; }
+
+/* Timer display fades when paused */
+.timer-display.paused { color: #9aa0a6; }
+
+/* ── Button ── */
+.btn {
+  width: 100%;
+  padding: 8px 0;
+  border: 1px solid #dadce0;
+  border-radius: 6px;
+  background: #fff;
+  color: #1a73e8;
+  font-size: 13px;
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.btn:hover { background: #f8f9fa; }
+.btn.stop {
+  color: #d93025;
+  border-color: #f5c6c2;
+  background: #fce8e6;
+}
+.btn.stop:hover { background: #fad2cf; }
+
+/* ── Forest section ── */
+.forest-section { padding: 0; }
+
+.forest-summary-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  color: inherit;
+  transition: background 0.15s;
+}
+.forest-summary-btn:hover { background: #f8f9fa; }
+
+.forest-summary-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.forest-label {
+  font-weight: 500;
+  color: #3c4043;
+  font-size: 14px;
+}
+
+.forest-summary {
+  font-size: 12px;
+  color: #5f6368;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.forest-chevron {
+  font-size: 11px;
+  color: #9aa0a6;
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+}
+.forest-summary-btn[aria-expanded="true"] .forest-chevron {
+  transform: rotate(180deg);
+}
+
+.forest-grove {
+  padding: 0 12px 14px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.forest-grove::-webkit-scrollbar        { height: 4px; }
+.forest-grove::-webkit-scrollbar-thumb  { background: #dadce0; border-radius: 2px; }
+
+.forest-day-col {
+  flex: 0 0 22px;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+  padding-top: 4px;
+}
+
+.forest-day-label {
+  font-size: 9px;
+  color: #9aa0a6;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.forest-tree-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.forest-tree-icon.wilted {
+  filter: saturate(0.25) hue-rotate(-25deg) opacity(0.7);
+  transform: rotate(8deg);
+}
+
+.forest-empty-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #e8eaed;
+}
+
+
+/* ── Footer ── */
+.footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 16px;
+}
+.footer a {
+  color: #1a73e8;
+  font-size: 12px;
+  text-decoration: none;
+}
+.footer a:hover { text-decoration: underline; }
+/* Disable link is muted by default; only the Settings link should grab attention */
+.footer .disable-link { color: #9aa0a6; }
+.footer .disable-link:hover { color: #d93025; }
+/* When the disable link is hidden, push the Settings link to the right */
+.footer .disable-link.hidden + a { margin-left: auto; }
+
+/* ── Enable-for-this-doc CTA ── */
+.enable-btn {
+  margin-top: 16px;
+  padding: 9px 18px;
+  width: auto;
+  display: inline-block;
+}
+.enable-btn:disabled { opacity: 0.6; cursor: default; }

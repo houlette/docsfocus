@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>DocsFocus</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <!-- Shown only when the active tab is not a Google Doc -->
+  <div id="not-docs" class="not-docs hidden">
+    <div class="not-docs-icon">✦</div>
+    <p>Open a Google Doc<br>to use DocsFocus.</p>
+  </div>
+
+  <!-- Shown when the content script can't be injected (rare) -->
+  <div id="needs-reload" class="not-docs hidden">
+    <div class="not-docs-icon">↺</div>
+    <p>Reload this tab to<br>activate DocsFocus.</p>
+  </div>
+
+  <!-- Shown when DocsFocus has not been enabled for this document -->
+  <div id="not-enabled" class="not-docs hidden">
+    <div class="not-docs-icon">✦</div>
+    <p>DocsFocus is off for this doc.<br>
+       Enable it to track words,<br>focus, and time your writing.</p>
+    <button class="btn enable-btn" id="enableBtn">Enable for this doc</button>
+  </div>
+
+  <!-- Main UI -->
+  <div id="main">
+    <header class="header">
+      <span class="logo">✦</span>
+      <h1>DocsFocus</h1>
+    </header>
+
+    <!-- Focus toggle row -->
+    <section class="section">
+      <div class="row">
+        <div>
+          <div class="label">Focus Mode</div>
+          <div class="sublabel" id="focusSublabel">Off</div>
+        </div>
+        <button class="pill-toggle" id="focusToggle" aria-pressed="false">
+          <span class="pill-knob"></span>
+        </button>
+      </div>
+      <div class="shortcut-hint">Alt+Shift+F to toggle</div>
+    </section>
+
+    <!-- Typewriter scrolling — always visible on Docs tabs -->
+    <section class="section">
+      <div class="row">
+        <div>
+          <div class="label">Typewriter Mode</div>
+          <div class="sublabel" id="typewriterSublabel">Off</div>
+        </div>
+        <button class="pill-toggle" id="typewriterToggle" aria-pressed="false">
+          <span class="pill-knob"></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Fade on pause — always visible on Docs tabs -->
+    <section class="section">
+      <div class="row">
+        <div>
+          <div class="label">Fade on Pause</div>
+          <div class="sublabel" id="fadeSublabel">Off</div>
+        </div>
+        <button class="pill-toggle" id="fadeToggle" aria-pressed="false">
+          <span class="pill-knob"></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Word count — always visible on Docs tabs -->
+    <section class="section" id="wcSection">
+      <div class="row">
+        <div class="label">Words Today</div>
+        <div class="wc-count-row">
+          <span id="wcCount">—</span>
+          <span class="wc-sep">/</span>
+          <input type="number" id="wcGoal" class="wc-goal" min="1" max="9999"
+                 value="500" title="Daily word goal — click to edit">
+        </div>
+      </div>
+      <div class="wc-bar-wrap"><div class="wc-bar-fill" id="wcBarFill"></div></div>
+      <div class="wc-status" id="wcStatus"></div>
+      <div class="streak-row" id="streakRow">
+        <span class="streak-badge streak-flow hidden" id="flowStreakBadge"></span>
+        <span class="streak-badge streak-daily hidden" id="dailyStreakBadge"></span>
+      </div>
+    </section>
+
+    <!-- Forest history — your grove of completed (and wilted) sessions -->
+    <section class="section forest-section" id="forestSection">
+      <button class="forest-summary-btn" id="forestToggleBtn" aria-expanded="false">
+        <div class="forest-summary-text">
+          <span class="forest-label">Your Forest</span>
+          <span class="forest-summary" id="forestSummary">No sessions yet</span>
+        </div>
+        <span class="forest-chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="forest-grove hidden" id="forestGrove"></div>
+    </section>
+
+    <!-- Timer — only visible while focus mode is on -->
+    <section class="section timer-section" id="timerSection">
+      <div class="row timer-row">
+        <div class="label">Timer</div>
+        <span class="timer-display" id="timerDisplay">30:00</span>
+      </div>
+      <div class="timer-btns">
+        <button class="btn btn-pause hidden" id="timerPauseBtn">Pause</button>
+        <button class="btn" id="timerBtn">Start Timer</button>
+      </div>
+    </section>
+  </div>
+
+  <footer class="footer">
+    <a id="disableForDoc" href="#" class="disable-link hidden">Disable for this doc</a>
+    <a id="openOptions" href="#">Settings</a>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>
