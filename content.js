@@ -344,54 +344,89 @@ function removeTreeEl() {
   treeEl = null;
 }
 
-// Inline SVG: ground + soil + trunk + 3 foliage blobs.  Inner groups are
-// scaled via CSS transform; transform-box: fill-box (in content.css) makes
-// transform-origin behave on SVG <g> elements in modern Chrome.
+// Recursive fractal tree: each branch spawns two smaller branches at fixed
+// asymmetric angles (slightly different left/right for natural-looking lean).
+// Returns a flat list of { x1, y1, x2, y2, depth, length } branches.
+const TREE_MAX_DEPTH    = 5;                  // 1 + 2 + 4 + 8 + 16 + 32 = 63 branches
+const TREE_SPREAD_LEFT  = (Math.PI / 180) * 22;
+const TREE_SPREAD_RIGHT = (Math.PI / 180) * 30;
+const TREE_SHRINK       = 0.72;
+const TREE_INITIAL_LEN  = 26;
+
+function generateFractalBranches() {
+  const branches = [];
+  function recurse(x, y, angle, length, depth) {
+    const x2 = x + Math.cos(angle) * length;
+    const y2 = y + Math.sin(angle) * length;
+    branches.push({ x1: x, y1: y, x2, y2, depth, length });
+    if (depth >= TREE_MAX_DEPTH) return;
+    recurse(x2, y2, angle - TREE_SPREAD_LEFT,  length * TREE_SHRINK, depth + 1);
+    recurse(x2, y2, angle + TREE_SPREAD_RIGHT, length * TREE_SHRINK, depth + 1);
+  }
+  // Start at the base, pointing up (-π/2 in SVG y-flipped space).
+  recurse(50, 122, -Math.PI / 2, TREE_INITIAL_LEN, 0);
+  return branches;
+}
+
+// Inline SVG: ground + soil + all fractal branches + leaves at terminal tips.
+// Each branch carries data-depth and data-len so updateTreeGrowth can animate
+// stroke-dashoffset to reveal branches depth-by-depth.
 function treeSvg() {
+  const branches = generateFractalBranches();
+
+  // Shallower depths drawn first → thicker trunk forms a node where thinner
+  // branches sprout, instead of thin branches sitting awkwardly behind trunk.
+  branches.sort((a, b) => a.depth - b.depth);
+
+  const lines = branches.map(b => {
+    const sw  = Math.max(0.4, 3.6 * Math.pow(0.72, b.depth)).toFixed(2);
+    const len = b.length.toFixed(2);
+    return `<line class="df-tree-branch" data-depth="${b.depth}" data-len="${len}" `
+         + `x1="${b.x1.toFixed(1)}" y1="${b.y1.toFixed(1)}" `
+         + `x2="${b.x2.toFixed(1)}" y2="${b.y2.toFixed(1)}" `
+         + `stroke="#6b4a2b" stroke-width="${sw}" stroke-linecap="round" `
+         + `stroke-dasharray="${len}" stroke-dashoffset="${len}"/>`;
+  }).join('');
+
+  const leaves = branches
+    .filter(b => b.depth === TREE_MAX_DEPTH)
+    .map(b => `<circle class="df-tree-leaf" cx="${b.x2.toFixed(1)}" cy="${b.y2.toFixed(1)}" r="3.2" fill="#5fa463"/>`)
+    .join('');
+
   return `
     <svg class="df-tree-svg" viewBox="0 0 100 130" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <ellipse cx="50" cy="123" rx="38" ry="3" fill="#000" opacity="0.18"/>
       <path d="M 18 123 Q 50 114 82 123 Z" fill="#7a5a3d"/>
       <path d="M 24 122 L 27 117 L 30 122 Z" fill="#4a8a4f" opacity="0.85"/>
       <path d="M 70 122 L 73 117 L 76 122 Z" fill="#4a8a4f" opacity="0.85"/>
-
-      <g class="df-tree-trunk">
-        <path d="M 46 122 L 47 70 L 53 70 L 54 122 Z" fill="#6b4a2b"/>
-        <line x1="49" y1="82" x2="40" y2="72" stroke="#6b4a2b" stroke-width="2" stroke-linecap="round"/>
-        <line x1="50" y1="78" x2="59" y2="68" stroke="#6b4a2b" stroke-width="2" stroke-linecap="round"/>
-      </g>
-
-      <g class="df-tree-foliage df-tree-foliage-left">
-        <circle cx="36" cy="66" r="14" fill="#4f9959"/>
-      </g>
-      <g class="df-tree-foliage df-tree-foliage-right">
-        <circle cx="64" cy="66" r="14" fill="#5fa463"/>
-      </g>
-      <g class="df-tree-foliage df-tree-foliage-crown">
-        <circle cx="50" cy="50" r="17" fill="#6db573"/>
-      </g>
+      ${lines}
+      ${leaves}
     </svg>
   `;
 }
 
 function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
 
-// Foliage blobs come in at staggered thresholds so the silhouette evolves
-// (sprout → sapling → bushy tree) instead of just inflating uniformly.
-function blobScale(growth, threshold, span) {
-  return Math.max(0, Math.min(1, (growth - threshold) / span));
-}
-
+// Each depth has its own reveal window within the 0..1 growth range.  At
+// growth=0 nothing is drawn; at growth=1 the deepest branches and leaves are
+// fully visible.  Per branch we animate stroke-dashoffset; per leaf we scale.
 function updateTreeGrowth(growth) {
   if (!treeEl) return;
-  const trunk  = treeEl.querySelector('.df-tree-trunk');
-  const left   = treeEl.querySelector('.df-tree-foliage-left');
-  const right  = treeEl.querySelector('.df-tree-foliage-right');
-  const crown  = treeEl.querySelector('.df-tree-foliage-crown');
-  if (trunk) trunk.style.transform = `scaleY(${easeOutCubic(growth)})`;
-  if (left)  left.style.transform  = `scale(${blobScale(growth, 0.20, 0.55)})`;
-  if (right) right.style.transform = `scale(${blobScale(growth, 0.40, 0.55)})`;
-  if (crown) crown.style.transform = `scale(${blobScale(growth, 0.60, 0.40)})`;
+  const window = 1 / (TREE_MAX_DEPTH + 1);
+
+  treeEl.querySelectorAll('.df-tree-branch').forEach(branch => {
+    const depth  = +branch.dataset.depth;
+    const length = parseFloat(branch.dataset.len);
+    const local  = easeOutCubic(Math.max(0, Math.min(1, (growth - depth * window) / window)));
+    branch.style.strokeDashoffset = (length * (1 - local)).toFixed(2);
+  });
+
+  // Leaves appear once their terminal branch is fully drawn.
+  const leafStart = TREE_MAX_DEPTH * window;
+  const leafLocal = Math.max(0, Math.min(1, (growth - leafStart) / window));
+  treeEl.querySelectorAll('.df-tree-leaf').forEach(leaf => {
+    leaf.style.transform = `scale(${leafLocal.toFixed(3)})`;
+  });
 }
 
 // Visibility listener — uses document.visibilityState only.  Window blur/focus

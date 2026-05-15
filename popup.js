@@ -256,21 +256,53 @@ function renderForestSummary() {
   forestSummaryEl.textContent = parts.join(' · ');
 }
 
-// Inline tree SVG sized for the grove.  Same shapes as the page tree, always
-// at full growth.  `<title>` is used as a native browser tooltip — no wrapper
-// span needed — and `extraClass` toggles the wilted filter.
+// Inline fractal tree SVG sized for the grove (always fully grown).
+// Uses a shallower max depth than the page widget — at 18 px display size,
+// the deeper levels would become sub-pixel noise.  Same recursion shape, so
+// the silhouette reads as the same species.
+const ICON_MAX_DEPTH    = 4;
+const ICON_SPREAD_LEFT  = (Math.PI / 180) * 22;
+const ICON_SPREAD_RIGHT = (Math.PI / 180) * 30;
+const ICON_SHRINK       = 0.72;
+const ICON_INITIAL_LEN  = 30;
+
+function iconFractalBranches() {
+  const branches = [];
+  function recurse(x, y, angle, length, depth) {
+    const x2 = x + Math.cos(angle) * length;
+    const y2 = y + Math.sin(angle) * length;
+    branches.push({ x1: x, y1: y, x2, y2, depth });
+    if (depth >= ICON_MAX_DEPTH) return;
+    recurse(x2, y2, angle - ICON_SPREAD_LEFT,  length * ICON_SHRINK, depth + 1);
+    recurse(x2, y2, angle + ICON_SPREAD_RIGHT, length * ICON_SHRINK, depth + 1);
+  }
+  recurse(50, 122, -Math.PI / 2, ICON_INITIAL_LEN, 0);
+  return branches;
+}
+
 function forestTreeIconSvg(extraClass, tooltip) {
+  const branches = iconFractalBranches();
+  branches.sort((a, b) => a.depth - b.depth);
+
+  const lines = branches.map(b => {
+    const sw = Math.max(0.6, 4 * Math.pow(0.72, b.depth)).toFixed(2);
+    return `<line x1="${b.x1.toFixed(1)}" y1="${b.y1.toFixed(1)}" `
+         + `x2="${b.x2.toFixed(1)}" y2="${b.y2.toFixed(1)}" `
+         + `stroke="#6b4a2b" stroke-width="${sw}" stroke-linecap="round"/>`;
+  }).join('');
+
+  const leaves = branches
+    .filter(b => b.depth === ICON_MAX_DEPTH)
+    .map(b => `<circle cx="${b.x2.toFixed(1)}" cy="${b.y2.toFixed(1)}" r="4" fill="#5fa463"/>`)
+    .join('');
+
   return `
     <svg class="forest-tree-icon ${extraClass}" viewBox="0 0 100 130" xmlns="http://www.w3.org/2000/svg">
       <title>${escapeHtml(tooltip || '')}</title>
       <ellipse cx="50" cy="123" rx="38" ry="3" fill="#000" opacity="0.18"/>
       <path d="M 18 123 Q 50 114 82 123 Z" fill="#7a5a3d"/>
-      <path d="M 46 122 L 47 70 L 53 70 L 54 122 Z" fill="#6b4a2b"/>
-      <line x1="49" y1="82" x2="40" y2="72" stroke="#6b4a2b" stroke-width="2" stroke-linecap="round"/>
-      <line x1="50" y1="78" x2="59" y2="68" stroke="#6b4a2b" stroke-width="2" stroke-linecap="round"/>
-      <circle cx="36" cy="66" r="14" fill="#4f9959"/>
-      <circle cx="64" cy="66" r="14" fill="#5fa463"/>
-      <circle cx="50" cy="50" r="17" fill="#6db573"/>
+      ${lines}
+      ${leaves}
     </svg>
   `;
 }
