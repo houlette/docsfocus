@@ -230,7 +230,17 @@ body.df-faded .kix-appview-editor {
   width: 0%;
   border-radius: 3px;
   background: linear-gradient(90deg, #6dd5ed, #a3c2ff);
-  transition: width 0.5s ease;
+  transition: width 0.5s ease, background 0.4s ease, opacity 0.4s ease;
+}
+
+/* Idle = no recent in-doc activity → bar is draining.  Mute the fill so the
+   user understands they're not currently earning. */
+.df-power-bar.df-power-bar-idle .df-power-bar-fill {
+  background: linear-gradient(90deg, #6e7681, #8a939e);
+  opacity: 0.55;
+}
+.df-power-bar.df-power-bar-idle .df-power-bar-time {
+  opacity: 0.45;
 }
 
 .df-power-bar-time {

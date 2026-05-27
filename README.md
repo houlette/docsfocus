@@ -8,7 +8,7 @@ A Chrome extension that turns Google Docs into a distraction-free writing enviro
 - **Typewriter scrolling** — keeps the cursor at a fixed 40% of the viewport so your eyes stay in one place.
 - **Fade on pause** — gradually fades the editor when you stop typing, restoring instantly when you come back. Subtle nudge to stay in flow.
 - **Focus timer** — countdown pill at the bottom-right with pause/resume.
-- **Power-up bar ⭐** — an ambient bar at the bottom of the page fills while the doc tab is focused and drains symmetrically while it's hidden. Each 10 minutes of focused time earns the next tier of today's star: Silver → Gold → Platinum → Ruby → Sapphire → Diamond. Earned tiers persist for the day even if distraction drains the bar. Per-doc — each doc has its own daily star. Resets at local midnight.
+- **Power-up bar ⭐** — a slim bar at the bottom of the page fills while you're actively working in the doc (typing, cursor moves, scrolling, clicking — any of these count) and drains symmetrically when there's no in-doc activity for 60 seconds. The bar dims while idle so you can tell at a glance. Each 10 minutes of active time earns the next tier of today's star: Silver → Gold → Platinum → Ruby → Sapphire → Diamond. Earned tiers persist for the day even if the bar drains. Per-doc — each doc has its own daily star. Resets at local midnight.
 - **Words today** — tracks your net new words per document per day, with a daily goal and a fire-emoji "flow streak" that rewards consecutive minutes of writing.
 - **Daily streak** — counts consecutive calendar days you hit your word goal.
 - **Per-doc opt-in** — DocsFocus only activates on documents you've explicitly enabled it for. The content script is inert otherwise.

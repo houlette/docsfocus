@@ -245,12 +245,13 @@ function onTimerDone() {
 // → Diamond.  Tier never decreases during the day; resets at local midnight.
 // Per-doc: each DOC_ID has its own bar and its own daily star.
 
-const BAR_FULL_SECONDS = 600;
-const MAX_TIER         = 6;
-const STAR_PREFIX      = 'df_star_';
-const STAR_SAVE_MS     = 30_000;   // periodic save during steady-state
-const STAR_MAX_DT      = 2;        // clamp per-tick delta (system sleep guard)
-const STAR_RETENTION   = 60;       // days of history kept
+const BAR_FULL_SECONDS    = 600;
+const MAX_TIER            = 6;
+const STAR_PREFIX         = 'df_star_';
+const STAR_SAVE_MS        = 30_000;   // periodic save during steady-state
+const STAR_MAX_DT         = 2;        // clamp per-tick delta (system sleep guard)
+const STAR_RETENTION      = 60;       // days of history kept
+const ACTIVITY_WINDOW_MS  = 60_000;   // user counts as active for 60 s after their last input
 
 const TIERS = [
   { name: '—',        cls: 'df-star-tier-0' },
@@ -262,11 +263,13 @@ const TIERS = [
   { name: 'Diamond',  cls: 'df-star-tier-6' },
 ];
 
-let starState   = { tier: 0, barSeconds: 0, lastDate: '' };
-let barEl       = null;
-let barInterval = null;
-let lastTickAt  = 0;
-let lastSavedAt = 0;
+let starState           = { tier: 0, barSeconds: 0, lastDate: '' };
+let barEl               = null;
+let barInterval         = null;
+let lastTickAt          = 0;
+let lastSavedAt         = 0;
+let lastActivityAt      = 0;     // ms timestamp of most recent in-doc input
+let lastCursorTransform = '';    // detect cursor movement / typing via polling
 
 function starKey(date = localDateStr()) {
   return `${STAR_PREFIX}${DOC_ID}_${date}`;
@@ -352,6 +355,10 @@ function updateBarUi() {
   for (let i = 0; i <= MAX_TIER; i++) barEl.classList.remove(`df-star-tier-${i}`);
   barEl.classList.add(`df-star-tier-${tier}`);
 
+  // Idle class dims the fill so the user understands why the bar is draining.
+  const isActive = (Date.now() - lastActivityAt) < ACTIVITY_WINDOW_MS;
+  barEl.classList.toggle('df-power-bar-idle', !isActive);
+
   const labelEl = barEl.querySelector('.df-power-bar-label');
   const fillEl  = barEl.querySelector('.df-power-bar-fill');
   const timeEl  = barEl.querySelector('.df-power-bar-time');
@@ -377,6 +384,42 @@ function celebrateTierUp(newTier) {
   safeSendMessage({ action: 'starTierUp', tier: newTier, tierName: TIERS[newTier].name });
 }
 
+// ── Activity detection ────────────────────────────────────────────────────────
+// We can't bind keydown directly to Docs's canvas editor (input is routed
+// through a hidden iframe), but the kix-cursor's style.transform updates on
+// every keystroke, cursor move, and selection change.  Polling it cheaply
+// gives us a typing/navigation signal.  We also listen for scroll on the
+// editor (reading) and mousedown on the editor (engagement).  Any of these
+// stamps lastActivityAt; the bar fills only while the stamp is recent.
+
+function markActivity() { lastActivityAt = Date.now(); }
+
+function pollCursorForActivity() {
+  const cursor = document.querySelector('.kix-cursor');
+  if (!cursor) return;
+  const pos = cursor.style.transform || cursor.style.top || '';
+  if (pos && pos !== lastCursorTransform) {
+    lastCursorTransform = pos;
+    markActivity();
+  }
+}
+
+function attachActivityListeners() {
+  const scrollEl = getEditorScrollEl();
+  scrollEl?.addEventListener('scroll',    markActivity, { passive: true });
+  scrollEl?.addEventListener('mousedown', markActivity, { passive: true });
+  // Keyboard input that bubbles to the top-level document (rare for Docs but
+  // costs nothing to catch — handles forms, find bar, comment input, etc.).
+  document.addEventListener('keydown',   markActivity, { passive: true });
+}
+
+function detachActivityListeners() {
+  const scrollEl = getEditorScrollEl();
+  scrollEl?.removeEventListener('scroll',    markActivity);
+  scrollEl?.removeEventListener('mousedown', markActivity);
+  document.removeEventListener('keydown',    markActivity);
+}
+
 function barTick() {
   if (!isContextAlive()) { clearInterval(barInterval); barInterval = null; return; }
   const now = Date.now();
@@ -392,7 +435,11 @@ function barTick() {
     saveStarState(true).catch(() => {});
   }
 
-  if (document.visibilityState === 'visible' && starState.tier < MAX_TIER) {
+  // Pick up cursor-driven activity since the last tick.
+  pollCursorForActivity();
+  const isActive = (now - lastActivityAt) < ACTIVITY_WINDOW_MS;
+
+  if (isActive && starState.tier < MAX_TIER) {
     starState.barSeconds = Math.min(BAR_FULL_SECONDS, starState.barSeconds + dt);
     if (starState.barSeconds >= BAR_FULL_SECONDS) {
       starState.tier++;
@@ -400,7 +447,7 @@ function barTick() {
       celebrateTierUp(starState.tier);
       saveStarState(true).catch(() => {});
     }
-  } else if (document.visibilityState !== 'visible') {
+  } else if (!isActive) {
     starState.barSeconds = Math.max(0, starState.barSeconds - dt);
   }
 
@@ -408,27 +455,20 @@ function barTick() {
   saveStarState(false).catch(() => {});
 }
 
-function onBarVisibilityChange() {
-  if (!barEl) return;
-  // Reset tick delta on transition so the just-elapsed hidden/visible chunk
-  // isn't double-counted as fill or drain.
-  lastTickAt = Date.now();
-  updateBarUi();
-  saveStarState(true).catch(() => {});
-}
-
 function startStarBar() {
   if (barInterval) return;
-  lastTickAt  = Date.now();
-  lastSavedAt = Date.now();
+  lastTickAt          = Date.now();
+  lastSavedAt         = Date.now();
+  lastActivityAt      = Date.now(); // assume active on start; first 60 s grace
+  lastCursorTransform = '';
   buildBarEl();
-  document.addEventListener('visibilitychange', onBarVisibilityChange);
+  attachActivityListeners();
   barInterval = setInterval(barTick, 1000);
 }
 
 function stopStarBar() {
   if (barInterval) { clearInterval(barInterval); barInterval = null; }
-  document.removeEventListener('visibilitychange', onBarVisibilityChange);
+  detachActivityListeners();
   saveStarState(true).catch(() => {});
   removeBarEl();
 }
