@@ -64,10 +64,10 @@ const wcStatusEl = document.getElementById('wcStatus');
 const flowStreakBadge  = document.getElementById('flowStreakBadge');
 const dailyStreakBadge = document.getElementById('dailyStreakBadge');
 
-// Forest refs
-const forestToggleBtn = document.getElementById('forestToggleBtn');
-const forestSummaryEl = document.getElementById('forestSummary');
-const forestGroveEl   = document.getElementById('forestGrove');
+// Stars refs
+const starsToggleBtn = document.getElementById('starsToggleBtn');
+const starsSummaryEl = document.getElementById('starsSummary');
+const starsHistoryEl = document.getElementById('starsHistory');
 
 function showOnly(el) {
   [notDocsEl, needsReload, notEnabledEl, mainEl].forEach(e => e.classList.add('hidden'));
@@ -224,88 +224,38 @@ function renderTimerState(active, paused = false) {
   }
 }
 
-// ── Forest grove ──────────────────────────────────────────────────────────────
+// ── Stars history ─────────────────────────────────────────────────────────────
 
-const FOREST_KEY        = 'df_forest';
-const FOREST_GROVE_DAYS = 14; // last 14 days shown in expanded view
+const STAR_PREFIX        = 'df_star_';
+const STARS_HISTORY_DAYS = 14;
+const TIER_NAMES         = ['—', 'Silver', 'Gold', 'Platinum', 'Ruby', 'Sapphire', 'Diamond'];
 
-let forestEntries        = [];
-let forestGroveRendered  = false; // lazy-rendered on first expand
+let starsByDate         = new Map(); // 'YYYY-MM-DD' → { tier, barSeconds }
+let starsCurrentDocId   = null;
+let starsHistoryRendered = false;
 
-async function loadForest() {
-  try {
-    const { [FOREST_KEY]: arr } = await chrome.storage.local.get([FOREST_KEY]);
-    forestEntries = Array.isArray(arr) ? arr : [];
-  } catch {
-    forestEntries = [];
-  }
-  renderForestSummary();
-  if (forestGroveRendered) renderForestGrove(); // refresh if already expanded
-}
-
-function renderForestSummary() {
-  if (!forestSummaryEl) return;
-  if (!forestEntries.length) {
-    forestSummaryEl.textContent = 'No sessions yet';
+async function loadStars(docId) {
+  starsCurrentDocId = docId;
+  starsByDate       = new Map();
+  if (!docId) {
+    renderStarsSummary();
+    if (starsHistoryRendered) renderStarsHistory();
     return;
   }
-  const grown  = forestEntries.filter(e => e.outcome === 'grown').length;
-  const wilted = forestEntries.length - grown;
-  const parts  = [`🌳 ${grown}`];
-  if (wilted) parts.push(`🥀 ${wilted}`);
-  forestSummaryEl.textContent = parts.join(' · ');
+  try {
+    const prefix = `${STAR_PREFIX}${docId}_`;
+    const all    = await chrome.storage.local.get(null);
+    for (const [key, value] of Object.entries(all)) {
+      if (!key.startsWith(prefix)) continue;
+      const date = key.slice(prefix.length); // YYYY-MM-DD
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) starsByDate.set(date, value);
+    }
+  } catch {}
+  renderStarsSummary();
+  if (starsHistoryRendered) renderStarsHistory();
 }
 
-// Inline fractal tree SVG sized for the grove (always fully grown).
-// Uses a shallower max depth than the page widget — at 18 px display size,
-// the deeper levels would become sub-pixel noise.  Same recursion shape, so
-// the silhouette reads as the same species.
-const ICON_MAX_DEPTH    = 4;
-const ICON_SPREAD_LEFT  = (Math.PI / 180) * 22;
-const ICON_SPREAD_RIGHT = (Math.PI / 180) * 30;
-const ICON_SHRINK       = 0.72;
-const ICON_INITIAL_LEN  = 30;
-
-function iconFractalBranches() {
-  const branches = [];
-  function recurse(x, y, angle, length, depth) {
-    const x2 = x + Math.cos(angle) * length;
-    const y2 = y + Math.sin(angle) * length;
-    branches.push({ x1: x, y1: y, x2, y2, depth });
-    if (depth >= ICON_MAX_DEPTH) return;
-    recurse(x2, y2, angle - ICON_SPREAD_LEFT,  length * ICON_SHRINK, depth + 1);
-    recurse(x2, y2, angle + ICON_SPREAD_RIGHT, length * ICON_SHRINK, depth + 1);
-  }
-  recurse(50, 122, -Math.PI / 2, ICON_INITIAL_LEN, 0);
-  return branches;
-}
-
-function forestTreeIconSvg(extraClass, tooltip) {
-  const branches = iconFractalBranches();
-  branches.sort((a, b) => a.depth - b.depth);
-
-  const lines = branches.map(b => {
-    const sw = Math.max(0.6, 4 * Math.pow(0.72, b.depth)).toFixed(2);
-    return `<line x1="${b.x1.toFixed(1)}" y1="${b.y1.toFixed(1)}" `
-         + `x2="${b.x2.toFixed(1)}" y2="${b.y2.toFixed(1)}" `
-         + `stroke="#6b4a2b" stroke-width="${sw}" stroke-linecap="round"/>`;
-  }).join('');
-
-  const leaves = branches
-    .filter(b => b.depth === ICON_MAX_DEPTH)
-    .map(b => `<circle cx="${b.x2.toFixed(1)}" cy="${b.y2.toFixed(1)}" r="4" fill="#5fa463"/>`)
-    .join('');
-
-  return `
-    <svg class="forest-tree-icon ${extraClass}" viewBox="0 0 100 130" xmlns="http://www.w3.org/2000/svg">
-      <title>${escapeHtml(tooltip || '')}</title>
-      <ellipse cx="50" cy="123" rx="38" ry="3" fill="#000" opacity="0.18"/>
-      <path d="M 18 123 Q 50 114 82 123 Z" fill="#7a5a3d"/>
-      ${lines}
-      ${leaves}
-    </svg>
-  `;
-}
+function todayStr() { return new Date().toLocaleDateString('en-CA'); }
 
 function dateNDaysAgo(n) {
   const d = new Date();
@@ -314,65 +264,54 @@ function dateNDaysAgo(n) {
 }
 
 function shortDayLabel(dateStr) {
-  // dateStr is YYYY-MM-DD; return e.g. "Mo 5/10"
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  const dow = dt.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2);
-  return `${m}/${d}\n${dow}`;
+  const [, m, d] = dateStr.split('-').map(Number);
+  return `${m}/${d}`;
 }
 
-function renderForestGrove() {
-  if (!forestGroveEl) return;
-  forestGroveRendered = true;
+function renderStarsSummary() {
+  if (!starsSummaryEl) return;
+  const today = starsByDate.get(todayStr());
+  const tier  = today?.tier ?? 0;
+  starsSummaryEl.textContent = tier === 0
+    ? 'No star yet today'
+    : `★ ${TIER_NAMES[tier]} today`;
+}
 
-  // Group by date for fast column lookup.
-  const byDate = new Map();
-  for (const e of forestEntries) {
-    if (!byDate.has(e.date)) byDate.set(e.date, []);
-    byDate.get(e.date).push(e);
-  }
+function renderStarsHistory() {
+  if (!starsHistoryEl) return;
+  starsHistoryRendered = true;
 
   const days = [];
-  for (let i = FOREST_GROVE_DAYS - 1; i >= 0; i--) {
-    days.push(dateNDaysAgo(i));
-  }
+  for (let i = STARS_HISTORY_DAYS - 1; i >= 0; i--) days.push(dateNDaysAgo(i));
 
-  forestGroveEl.innerHTML = days.map(dateStr => {
-    const entries = byDate.get(dateStr) || [];
-    const trees = entries.length
-      ? entries.map(e => {
-          const cls = e.outcome === 'wilted' ? 'wilted' : '';
-          const tip = `${e.durationMin} min · ${e.docTitle || 'Untitled'} · ${dateStr}`;
-          return forestTreeIconSvg(cls, tip);
-        }).join('')
-      : '<span class="forest-empty-dot"></span>';
+  starsHistoryEl.innerHTML = days.map(dateStr => {
+    const rec  = starsByDate.get(dateStr);
+    const tier = rec?.tier ?? 0;
+    const glyph = tier === 0 ? '☆' : '★';
+    const title = tier === 0
+      ? `No star · ${dateStr}`
+      : `${TIER_NAMES[tier]} · ${dateStr}`;
     return `
-      <div class="forest-day-col">
-        ${trees}
-        <span class="forest-day-label">${shortDayLabel(dateStr).split('\n')[0]}</span>
+      <div class="stars-day-col">
+        <span class="stars-icon tier-${tier}" title="${title}">${glyph}</span>
+        <span class="stars-day-label">${shortDayLabel(dateStr)}</span>
       </div>
     `;
   }).join('');
 
-  // Auto-scroll to the right edge so today's column is visible.
-  forestGroveEl.scrollLeft = forestGroveEl.scrollWidth;
+  // Auto-scroll to the right edge so today is visible.
+  starsHistoryEl.scrollLeft = starsHistoryEl.scrollWidth;
 }
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
-}
-
-function toggleForestGrove() {
-  const expanded = forestToggleBtn.getAttribute('aria-expanded') === 'true';
+function toggleStarsHistory() {
+  const expanded = starsToggleBtn.getAttribute('aria-expanded') === 'true';
   if (expanded) {
-    forestToggleBtn.setAttribute('aria-expanded', 'false');
-    forestGroveEl.classList.add('hidden');
+    starsToggleBtn.setAttribute('aria-expanded', 'false');
+    starsHistoryEl.classList.add('hidden');
   } else {
-    forestToggleBtn.setAttribute('aria-expanded', 'true');
-    forestGroveEl.classList.remove('hidden');
-    if (!forestGroveRendered) renderForestGrove();
+    starsToggleBtn.setAttribute('aria-expanded', 'true');
+    starsHistoryEl.classList.remove('hidden');
+    if (!starsHistoryRendered) renderStarsHistory();
   }
 }
 
@@ -547,19 +486,19 @@ function wireMainUi(tab, state, timerDuration) {
     });
   }
 
-  // Forest toggle + initial load
-  if (forestToggleBtn) {
-    forestToggleBtn.addEventListener('click', toggleForestGrove);
+  // Stars toggle + initial load (per-doc, keyed on the content script's DOC_ID)
+  if (starsToggleBtn) {
+    starsToggleBtn.addEventListener('click', toggleStarsHistory);
   }
-  loadForest().catch(() => {});
+  loadStars(state.docId).catch(() => {});
 
   // Sync state when the content script reports events
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.action === 'streakUpdated') {
       renderStreaks(latestFlowStreak, msg.dailyStreak ?? 0);
     }
-    if (msg.action === 'forestUpdated') {
-      loadForest().catch(() => {});
+    if (msg.action === 'starTierUp') {
+      loadStars(starsCurrentDocId).catch(() => {});
     }
     if (msg.action === 'timerStopped') {
       stopLocalCountdown();

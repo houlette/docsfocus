@@ -172,74 +172,97 @@ body.df-faded .kix-appview-editor {
 
 
 /* ============================================================
-   Forest tree widget
-   Bottom-center fixed; grows over the timer's duration.
-   pointer-events:none so clicks fall through to the doc.
+   Power-up bar
+   Slim glass pill bottom-center.  Fills while focused, drains
+   while the tab is hidden.  Star left of the bar; tier-colored.
    ============================================================ */
 
-.df-tree-widget {
+.df-power-bar {
   position: fixed;
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(180px, 22vh);
-  height: min(220px, 28vh);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  width: 320px;
+  max-width: 80vw;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(28, 28, 30, 0.82);
+  color: #fff;
+  font-family: 'Google Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 12px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30);
+  user-select: none;
   pointer-events: none;
   z-index: 2147483647;
-  transition: filter 0.6s ease, transform 0.6s ease, opacity 0.6s ease;
-  will-change: transform;
 }
 
-.df-tree-svg {
-  width: 100%;
+.df-power-bar-star {
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: color 0.3s ease, filter 0.3s ease;
+}
+
+.df-power-bar-label {
+  flex-shrink: 0;
+  min-width: 60px;
+  font-weight: 500;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.3px;
+}
+
+.df-power-bar-track {
+  flex: 1;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.df-power-bar-fill {
   height: 100%;
-  overflow: visible;
-  display: block;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.15));
+  width: 0%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #6dd5ed, #a3c2ff);
+  transition: width 0.5s ease;
 }
 
-/* Fractal branches reveal via stroke-dashoffset.  Initial dashoffset equals
-   the branch's stroke-dasharray (set in the SVG markup), so the line is
-   invisible at growth=0; JS interpolates the offset down to 0 as growth
-   advances through each depth's window. */
-.df-tree-svg .df-tree-branch {
-  transition: stroke-dashoffset 0.95s ease;
+.df-power-bar-time {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+  flex-shrink: 0;
+  min-width: 38px;
+  text-align: right;
 }
 
-/* Leaves scale in from 0 once their terminal branch is fully drawn. */
-.df-tree-svg .df-tree-leaf {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  transform: scale(0);
-  transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+/* ── Tier colors ── */
+.df-power-bar.df-star-tier-0 .df-power-bar-star { color: #8a8f99; }
+.df-power-bar.df-star-tier-1 .df-power-bar-star { color: #c0c5cb; text-shadow: 0 0 6px rgba(192,197,203,0.55); }
+.df-power-bar.df-star-tier-2 .df-power-bar-star { color: #f4c842; text-shadow: 0 0 8px rgba(244,200,66,0.6); }
+.df-power-bar.df-star-tier-3 .df-power-bar-star { color: #d8e0e8; text-shadow: 0 0 8px rgba(216,224,232,0.65); }
+.df-power-bar.df-star-tier-4 .df-power-bar-star { color: #e0426b; text-shadow: 0 0 8px rgba(224,66,107,0.65); }
+.df-power-bar.df-star-tier-5 .df-power-bar-star { color: #5c8df6; text-shadow: 0 0 8px rgba(92,141,246,0.65); }
+.df-power-bar.df-star-tier-6 .df-power-bar-star {
+  color: #b9f2ff;
+  text-shadow: 0 0 10px rgba(185,242,255,0.85), 0 0 22px rgba(185,242,255,0.45);
 }
 
-/* AT_RISK — gentle wobble while the grace timer runs.  The user can't
-   actually see this (they're on another tab) but it sets the stage on return. */
-@keyframes df-tree-sway {
-  0%, 100% { transform: translateX(-50%) rotate(-2deg); }
-  50%      { transform: translateX(-50%) rotate(2deg);  }
-}
-.df-tree-widget.df-tree-at-risk {
-  animation: df-tree-sway 0.7s ease-in-out infinite;
-}
+/* Tier 6 = Diamond — hide the bar; nothing more to earn today. */
+.df-power-bar.df-star-tier-6 { display: none; }
 
-/* WILTED — desaturated, drooped, slightly transparent.  Single class swap. */
-.df-tree-widget.df-tree-wilted {
-  filter: saturate(0.25) hue-rotate(-25deg) brightness(0.9);
-  transform: translateX(-50%) rotate(8deg);
-  transform-origin: 50% 100%;
-  opacity: 0.85;
-  animation: none;
+/* Tier-up flourish — quick scale + brightness pop on the star. */
+@keyframes df-star-pulse {
+  0%   { transform: scale(1);    filter: brightness(1); }
+  30%  { transform: scale(1.55); filter: brightness(1.7); }
+  60%  { transform: scale(0.95); filter: brightness(1.1); }
+  100% { transform: scale(1);    filter: brightness(1); }
 }
-
-/* COMPLETE — one-shot pulse when the timer finishes successfully. */
-@keyframes df-tree-grown-pulse {
-  0%   { transform: translateX(-50%) scale(1); }
-  35%  { transform: translateX(-50%) scale(1.08); }
-  70%  { transform: translateX(-50%) scale(0.98); }
-  100% { transform: translateX(-50%) scale(1); }
-}
-.df-tree-widget.df-tree-grown {
-  animation: df-tree-grown-pulse 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+.df-power-bar-celebrate .df-power-bar-star {
+  animation: df-star-pulse 0.85s cubic-bezier(0.34, 1.56, 0.64, 1);
 }

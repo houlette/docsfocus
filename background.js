@@ -11,12 +11,22 @@ chrome.commands.onCommand.addListener(async (command) => {
 
 // Show notification when timer expires (notifications API unavailable in content scripts)
 chrome.runtime.onMessage.addListener((msg) => {
-  if (msg.action !== 'timerExpired') return;
-  chrome.notifications.create('docsfocus-timer', {
-    type: 'basic',
-    iconUrl: chrome.runtime.getURL('icons/icon48.png'),
-    title: 'DocsFocus',
-    message: 'Your writing session is complete!',
-    priority: 1,
-  });
+  if (msg.action === 'timerExpired') {
+    chrome.notifications.create('docsfocus-timer', {
+      type: 'basic',
+      iconUrl: chrome.runtime.getURL('icons/icon48.png'),
+      title: 'DocsFocus',
+      message: 'Your writing session is complete!',
+      priority: 1,
+    });
+  }
+  if (msg.action === 'starTierUp') {
+    chrome.notifications.create(`docsfocus-star-${Date.now()}`, {
+      type: 'basic',
+      iconUrl: chrome.runtime.getURL('icons/icon48.png'),
+      title: 'DocsFocus',
+      message: `★ You earned a ${msg.tierName} star!`,
+      priority: 1,
+    });
+  }
 });

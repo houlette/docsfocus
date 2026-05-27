@@ -133,12 +133,11 @@ async function toggleFocus() {
 
 // ── Timer ─────────────────────────────────────────────────────────────────────
 
-let timerInterval     = null;
-let timerSecondsLeft  = 0;
-let timerInitialSecs  = 0;    // what the timer was started with (for tree growth)
-let timerPaused       = false;
-let timerEl           = null;
-let timerDoneTimeout  = null; // handle for the 5-s auto-remove after expiry
+let timerInterval    = null;
+let timerSecondsLeft = 0;
+let timerPaused      = false;
+let timerEl          = null;
+let timerDoneTimeout = null; // handle for the 5-s auto-remove after expiry
 
 function fmt(s) {
   const m = Math.floor(s / 60);
@@ -149,7 +148,6 @@ function timerTick() {
   if (!isContextAlive()) { clearInterval(timerInterval); timerInterval = null; return; }
   timerSecondsLeft--;
   refreshTimerDisplay();
-  updateTreeGrowth(currentGrowth());
   if (timerSecondsLeft <= 0) {
     clearInterval(timerInterval);
     timerInterval = null;
@@ -159,15 +157,9 @@ function timerTick() {
 
 function startTimer(seconds) {
   stopTimer();
-  timerInitialSecs = seconds;
   timerSecondsLeft = seconds;
   timerPaused      = false;
   buildTimerEl();
-  buildTreeEl();
-  treeState = TREE_STATE.GROWING;
-  attachVisibilityListener();
-  // If the tab is already hidden when the timer starts, the user is gone — start grace.
-  if (document.visibilityState === 'hidden') enterAtRisk();
   timerInterval = setInterval(timerTick, 1000);
 }
 
@@ -176,8 +168,6 @@ function pauseTimer() {
   clearInterval(timerInterval);
   timerInterval = null;
   timerPaused   = true;
-  // Pausing means intentional step-away — clear any grace timer and exit AT_RISK.
-  if (treeState === TREE_STATE.AT_RISK) cancelAtRisk();
   updatePauseBtn();
   safeSendMessage({ action: 'timerPaused' });
 }
@@ -186,10 +176,6 @@ function resumeTimer() {
   if (!timerPaused) return;
   timerPaused   = false;
   timerInterval = setInterval(timerTick, 1000);
-  // Re-arm grace if the tab is currently hidden.
-  if (document.visibilityState === 'hidden' && treeState === TREE_STATE.GROWING) {
-    enterAtRisk();
-  }
   updatePauseBtn();
   safeSendMessage({ action: 'timerResumed' });
 }
@@ -197,25 +183,8 @@ function resumeTimer() {
 function stopTimer() {
   if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
   timerPaused = false;
-
-  // If the tree wilted but the timer was never finished, record the wilt now.
-  // Manual stop of a healthy tree, by contrast, does NOT count as wilted —
-  // it's an intentional cancel, no entry written.
-  if (treeState === TREE_STATE.WILTED) {
-    appendForestEntry({
-      outcome:     'wilted',
-      growth:      currentGrowth(),
-      durationMin: Math.max(1, Math.round(timerInitialSecs / 60)),
-    }).catch(() => {});
-  }
-
-  if (graceTimeout) { clearTimeout(graceTimeout); graceTimeout = null; }
-  detachVisibilityListener();
   removeTimerEl();
-  removeTreeEl();
-  treeState        = TREE_STATE.IDLE;
   timerSecondsLeft = 0;
-  timerInitialSecs = 0;
 }
 
 function buildTimerEl() {
@@ -261,238 +230,207 @@ function refreshTimerDisplay() {
 }
 
 function onTimerDone() {
-  // If grace was running at the moment of expiry, the user almost made it —
-  // cancel grace and award the win.  WILTED state is sticky and overrides this.
-  if (graceTimeout && treeState !== TREE_STATE.WILTED) {
-    clearTimeout(graceTimeout);
-    graceTimeout = null;
-    treeState    = TREE_STATE.GROWING;
-    treeEl?.classList.remove('df-tree-at-risk');
-  }
-
-  const wilted = (treeState === TREE_STATE.WILTED);
-  appendForestEntry({
-    outcome:     wilted ? 'wilted' : 'grown',
-    growth:      wilted ? currentGrowth() : 1.0,
-    durationMin: Math.max(1, Math.round(timerInitialSecs / 60)),
-  }).catch(() => {});
-
   if (timerEl) {
     timerEl.classList.add('df-timer-done');
     timerEl.querySelector('.df-timer-time').textContent = 'Done!';
+    timerDoneTimeout = setTimeout(removeTimerEl, 5000);
   }
-  if (treeEl && !wilted) {
-    treeEl.classList.add('df-tree-grown');
-    updateTreeGrowth(1.0);
-  }
-
-  // Transition to COMPLETE regardless of wilt — the entry has been written,
-  // and stopTimer must not re-record if the user clicks Stop during the
-  // 5 s cleanup window.  The wilted CSS class on treeEl preserves the visual.
-  treeState        = TREE_STATE.COMPLETE;
-  timerDoneTimeout = setTimeout(() => {
-    removeTimerEl();
-    removeTreeEl();
-    detachVisibilityListener();
-    treeState        = TREE_STATE.IDLE;
-    timerInitialSecs = 0;
-  }, 5000);
-
   safeSendMessage({ action: 'timerExpired' });
 }
 
-// ── Forest (tree visual + grace period + history) ────────────────────────────
-// A tree grows alongside the timer.  Leaving the tab kicks off a grace period;
-// fail to return and the tree wilts.  Completed sessions accumulate as an
-// honest grove (grown + wilted) in chrome.storage.local under df_forest.
+// ── Power-up bar & daily stars ───────────────────────────────────────────────
+// While the doc tab is visible the bar fills at 1 unit/second.  When the tab
+// is hidden it drains symmetrically.  Each full bar (600 s = 10 min) earns
+// the next tier of today's star: Silver → Gold → Platinum → Ruby → Sapphire
+// → Diamond.  Tier never decreases during the day; resets at local midnight.
+// Per-doc: each DOC_ID has its own bar and its own daily star.
 
-const TREE_STATE = {
-  IDLE:     'idle',
-  GROWING:  'growing',
-  AT_RISK:  'at_risk',
-  WILTED:   'wilted',
-  COMPLETE: 'complete',
-};
+const BAR_FULL_SECONDS = 600;
+const MAX_TIER         = 6;
+const STAR_PREFIX      = 'df_star_';
+const STAR_SAVE_MS     = 30_000;   // periodic save during steady-state
+const STAR_MAX_DT      = 2;        // clamp per-tick delta (system sleep guard)
+const STAR_RETENTION   = 60;       // days of history kept
 
-const GRACE_MS    = 4_000;
-const FOREST_KEY  = 'df_forest';
-const FOREST_CAP  = 200;
+const TIERS = [
+  { name: '—',        cls: 'df-star-tier-0' },
+  { name: 'Silver',   cls: 'df-star-tier-1' },
+  { name: 'Gold',     cls: 'df-star-tier-2' },
+  { name: 'Platinum', cls: 'df-star-tier-3' },
+  { name: 'Ruby',     cls: 'df-star-tier-4' },
+  { name: 'Sapphire', cls: 'df-star-tier-5' },
+  { name: 'Diamond',  cls: 'df-star-tier-6' },
+];
 
-let treeState    = TREE_STATE.IDLE;
-let treeEl       = null;
-let graceTimeout = null;
+let starState   = { tier: 0, barSeconds: 0, lastDate: '' };
+let barEl       = null;
+let barInterval = null;
+let lastTickAt  = 0;
+let lastSavedAt = 0;
 
-function currentGrowth() {
-  if (timerInitialSecs <= 0) return 0;
-  const raw = (timerInitialSecs - timerSecondsLeft) / timerInitialSecs;
-  return Math.max(0, Math.min(1, raw));
+function starKey(date = localDateStr()) {
+  return `${STAR_PREFIX}${DOC_ID}_${date}`;
 }
 
-function buildTreeEl() {
-  removeTreeEl();
-  document.getElementById('df-tree-widget')?.remove();
-  treeEl           = document.createElement('div');
-  treeEl.id        = 'df-tree-widget';
-  treeEl.className = 'df-tree-widget';
-  treeEl.innerHTML = treeSvg();
-  document.body.appendChild(treeEl);
-  updateTreeGrowth(0);
-}
-
-function removeTreeEl() {
-  treeEl?.remove();
-  treeEl = null;
-}
-
-// Recursive fractal tree: each branch spawns two smaller branches at fixed
-// asymmetric angles (slightly different left/right for natural-looking lean).
-// Returns a flat list of { x1, y1, x2, y2, depth, length } branches.
-const TREE_MAX_DEPTH    = 5;                  // 1 + 2 + 4 + 8 + 16 + 32 = 63 branches
-const TREE_SPREAD_LEFT  = (Math.PI / 180) * 22;
-const TREE_SPREAD_RIGHT = (Math.PI / 180) * 30;
-const TREE_SHRINK       = 0.72;
-const TREE_INITIAL_LEN  = 26;
-
-function generateFractalBranches() {
-  const branches = [];
-  function recurse(x, y, angle, length, depth) {
-    const x2 = x + Math.cos(angle) * length;
-    const y2 = y + Math.sin(angle) * length;
-    branches.push({ x1: x, y1: y, x2, y2, depth, length });
-    if (depth >= TREE_MAX_DEPTH) return;
-    recurse(x2, y2, angle - TREE_SPREAD_LEFT,  length * TREE_SHRINK, depth + 1);
-    recurse(x2, y2, angle + TREE_SPREAD_RIGHT, length * TREE_SHRINK, depth + 1);
-  }
-  // Start at the base, pointing up (-π/2 in SVG y-flipped space).
-  recurse(50, 122, -Math.PI / 2, TREE_INITIAL_LEN, 0);
-  return branches;
-}
-
-// Inline SVG: ground + soil + all fractal branches + leaves at terminal tips.
-// Each branch carries data-depth and data-len so updateTreeGrowth can animate
-// stroke-dashoffset to reveal branches depth-by-depth.
-function treeSvg() {
-  const branches = generateFractalBranches();
-
-  // Shallower depths drawn first → thicker trunk forms a node where thinner
-  // branches sprout, instead of thin branches sitting awkwardly behind trunk.
-  branches.sort((a, b) => a.depth - b.depth);
-
-  const lines = branches.map(b => {
-    const sw  = Math.max(0.4, 3.6 * Math.pow(0.72, b.depth)).toFixed(2);
-    const len = b.length.toFixed(2);
-    return `<line class="df-tree-branch" data-depth="${b.depth}" data-len="${len}" `
-         + `x1="${b.x1.toFixed(1)}" y1="${b.y1.toFixed(1)}" `
-         + `x2="${b.x2.toFixed(1)}" y2="${b.y2.toFixed(1)}" `
-         + `stroke="#6b4a2b" stroke-width="${sw}" stroke-linecap="round" `
-         + `stroke-dasharray="${len}" stroke-dashoffset="${len}"/>`;
-  }).join('');
-
-  const leaves = branches
-    .filter(b => b.depth === TREE_MAX_DEPTH)
-    .map(b => `<circle class="df-tree-leaf" cx="${b.x2.toFixed(1)}" cy="${b.y2.toFixed(1)}" r="3.2" fill="#5fa463"/>`)
-    .join('');
-
-  return `
-    <svg class="df-tree-svg" viewBox="0 0 100 130" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <ellipse cx="50" cy="123" rx="38" ry="3" fill="#000" opacity="0.18"/>
-      <path d="M 18 123 Q 50 114 82 123 Z" fill="#7a5a3d"/>
-      <path d="M 24 122 L 27 117 L 30 122 Z" fill="#4a8a4f" opacity="0.85"/>
-      <path d="M 70 122 L 73 117 L 76 122 Z" fill="#4a8a4f" opacity="0.85"/>
-      ${lines}
-      ${leaves}
-    </svg>
-  `;
-}
-
-function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
-
-// Each depth has its own reveal window within the 0..1 growth range.  At
-// growth=0 nothing is drawn; at growth=1 the deepest branches and leaves are
-// fully visible.  Per branch we animate stroke-dashoffset; per leaf we scale.
-function updateTreeGrowth(growth) {
-  if (!treeEl) return;
-  const window = 1 / (TREE_MAX_DEPTH + 1);
-
-  treeEl.querySelectorAll('.df-tree-branch').forEach(branch => {
-    const depth  = +branch.dataset.depth;
-    const length = parseFloat(branch.dataset.len);
-    const local  = easeOutCubic(Math.max(0, Math.min(1, (growth - depth * window) / window)));
-    branch.style.strokeDashoffset = (length * (1 - local)).toFixed(2);
-  });
-
-  // Leaves appear once their terminal branch is fully drawn.
-  const leafStart = TREE_MAX_DEPTH * window;
-  const leafLocal = Math.max(0, Math.min(1, (growth - leafStart) / window));
-  treeEl.querySelectorAll('.df-tree-leaf').forEach(leaf => {
-    leaf.style.transform = `scale(${leafLocal.toFixed(3)})`;
-  });
-}
-
-// Visibility listener — uses document.visibilityState only.  Window blur/focus
-// would fire when the popup or DevTools opens, which would falsely wilt trees.
-function onVisibilityChange() {
-  if (timerPaused) return;
-  if (treeState !== TREE_STATE.GROWING && treeState !== TREE_STATE.AT_RISK) return;
-  if (document.visibilityState === 'hidden') {
-    if (treeState === TREE_STATE.GROWING) enterAtRisk();
-  } else {
-    if (treeState === TREE_STATE.AT_RISK) cancelAtRisk();
-  }
-}
-
-function attachVisibilityListener() {
-  document.addEventListener('visibilitychange', onVisibilityChange);
-}
-function detachVisibilityListener() {
-  document.removeEventListener('visibilitychange', onVisibilityChange);
-}
-
-function enterAtRisk() {
-  if (graceTimeout) clearTimeout(graceTimeout);
-  treeState = TREE_STATE.AT_RISK;
-  treeEl?.classList.add('df-tree-at-risk');
-  graceTimeout = setTimeout(() => {
-    graceTimeout = null;
-    if (!isContextAlive()) return;
-    if (treeState === TREE_STATE.AT_RISK) wiltTree();
-  }, GRACE_MS);
-}
-
-function cancelAtRisk() {
-  if (graceTimeout) { clearTimeout(graceTimeout); graceTimeout = null; }
-  treeState = TREE_STATE.GROWING;
-  treeEl?.classList.remove('df-tree-at-risk');
-}
-
-function wiltTree() {
-  treeState = TREE_STATE.WILTED;
-  treeEl?.classList.remove('df-tree-at-risk');
-  treeEl?.classList.add('df-tree-wilted');
-}
-
-function getDocTitle() {
-  return (document.title || 'Untitled').replace(/\s*-\s*Google Docs\s*$/, '').trim() || 'Untitled';
-}
-
-async function appendForestEntry({ outcome, growth, durationMin }) {
-  if (!isContextAlive()) return;
+async function loadStarState() {
+  const today = localDateStr();
   try {
-    const stored = await chrome.storage.local.get([FOREST_KEY]);
-    const arr    = Array.isArray(stored[FOREST_KEY]) ? stored[FOREST_KEY] : [];
-    arr.push({
-      ts:          Date.now(),
-      date:        localDateStr(),
-      durationMin,
-      outcome,
-      growth:      Math.round(growth * 100) / 100,
-      docId:       DOC_ID,
-      docTitle:    getDocTitle(),
+    const key    = starKey(today);
+    const stored = await chrome.storage.local.get([key]);
+    const rec    = stored[key];
+    if (rec && typeof rec.tier === 'number') {
+      starState = {
+        tier:       Math.max(0, Math.min(MAX_TIER, rec.tier | 0)),
+        barSeconds: Math.max(0, Math.min(BAR_FULL_SECONDS, +rec.barSeconds || 0)),
+        lastDate:   today,
+      };
+    } else {
+      starState = { tier: 0, barSeconds: 0, lastDate: today };
+    }
+  } catch {
+    starState = { tier: 0, barSeconds: 0, lastDate: today };
+  }
+}
+
+async function saveStarState(force = false) {
+  if (!isContextAlive()) return;
+  const now = Date.now();
+  if (!force && now - lastSavedAt < STAR_SAVE_MS) return;
+  lastSavedAt = now;
+  try {
+    await chrome.storage.local.set({
+      [starKey(starState.lastDate)]: {
+        tier:       starState.tier,
+        barSeconds: Math.round(starState.barSeconds),
+      },
     });
-    while (arr.length > FOREST_CAP) arr.shift();
-    await chrome.storage.local.set({ [FOREST_KEY]: arr });
-    safeSendMessage({ action: 'forestUpdated' });
   } catch {}
+}
+
+// Prune star records older than STAR_RETENTION days.  Enumerates only the
+// candidate keys for this doc to avoid scanning all of local storage.
+async function cleanupStarStorage() {
+  try {
+    const candidates = [];
+    for (let daysAgo = STAR_RETENTION + 1; daysAgo <= STAR_RETENTION + 90; daysAgo++) {
+      const d = new Date();
+      d.setDate(d.getDate() - daysAgo);
+      candidates.push(starKey(d.toLocaleDateString('en-CA')));
+    }
+    const found    = await chrome.storage.local.get(candidates);
+    const toRemove = Object.keys(found);
+    if (toRemove.length) await chrome.storage.local.remove(toRemove);
+  } catch {}
+}
+
+function buildBarEl() {
+  removeBarEl();
+  document.getElementById('df-power-bar')?.remove();
+  barEl           = document.createElement('div');
+  barEl.id        = 'df-power-bar';
+  barEl.className = 'df-power-bar';
+  barEl.setAttribute('aria-label', 'Focus progress');
+  barEl.innerHTML = `
+    <span class="df-power-bar-star">★</span>
+    <span class="df-power-bar-label"></span>
+    <div class="df-power-bar-track"><div class="df-power-bar-fill"></div></div>
+    <span class="df-power-bar-time"></span>
+  `;
+  document.body.appendChild(barEl);
+  updateBarUi();
+}
+
+function removeBarEl() {
+  barEl?.remove();
+  barEl = null;
+}
+
+function updateBarUi() {
+  if (!barEl) return;
+  const tier = starState.tier;
+  // Apply the current tier's class (used both for star color and tier-6 hide).
+  for (let i = 0; i <= MAX_TIER; i++) barEl.classList.remove(`df-star-tier-${i}`);
+  barEl.classList.add(`df-star-tier-${tier}`);
+
+  const labelEl = barEl.querySelector('.df-power-bar-label');
+  const fillEl  = barEl.querySelector('.df-power-bar-fill');
+  const timeEl  = barEl.querySelector('.df-power-bar-time');
+  const starEl  = barEl.querySelector('.df-power-bar-star');
+
+  if (labelEl) labelEl.textContent = tier === 0 ? 'No star yet' : TIERS[tier].name;
+  if (starEl) {
+    starEl.textContent = tier === 0 ? '☆' : '★';
+    starEl.title       = tier === 0 ? 'Earn a star' : TIERS[tier].name;
+  }
+  if (fillEl)  fillEl.style.width  = `${Math.round((starState.barSeconds / BAR_FULL_SECONDS) * 100)}%`;
+  if (timeEl) {
+    const left = Math.max(0, BAR_FULL_SECONDS - Math.round(starState.barSeconds));
+    timeEl.textContent = tier >= MAX_TIER ? '' : fmt(left);
+  }
+}
+
+function celebrateTierUp(newTier) {
+  if (barEl) {
+    barEl.classList.add('df-power-bar-celebrate');
+    setTimeout(() => barEl?.classList.remove('df-power-bar-celebrate'), 900);
+  }
+  safeSendMessage({ action: 'starTierUp', tier: newTier, tierName: TIERS[newTier].name });
+}
+
+function barTick() {
+  if (!isContextAlive()) { clearInterval(barInterval); barInterval = null; return; }
+  const now = Date.now();
+  let dt    = (now - lastTickAt) / 1000;
+  lastTickAt = now;
+  if (!Number.isFinite(dt) || dt < 0) dt = 1;
+  if (dt > STAR_MAX_DT) dt = STAR_MAX_DT; // system sleep guard
+
+  // Day rollover: reset tier + bar when the local date changes.
+  const today = localDateStr();
+  if (today !== starState.lastDate) {
+    starState = { tier: 0, barSeconds: 0, lastDate: today };
+    saveStarState(true).catch(() => {});
+  }
+
+  if (document.visibilityState === 'visible' && starState.tier < MAX_TIER) {
+    starState.barSeconds = Math.min(BAR_FULL_SECONDS, starState.barSeconds + dt);
+    if (starState.barSeconds >= BAR_FULL_SECONDS) {
+      starState.tier++;
+      starState.barSeconds = 0;
+      celebrateTierUp(starState.tier);
+      saveStarState(true).catch(() => {});
+    }
+  } else if (document.visibilityState !== 'visible') {
+    starState.barSeconds = Math.max(0, starState.barSeconds - dt);
+  }
+
+  updateBarUi();
+  saveStarState(false).catch(() => {});
+}
+
+function onBarVisibilityChange() {
+  if (!barEl) return;
+  // Reset tick delta on transition so the just-elapsed hidden/visible chunk
+  // isn't double-counted as fill or drain.
+  lastTickAt = Date.now();
+  updateBarUi();
+  saveStarState(true).catch(() => {});
+}
+
+function startStarBar() {
+  if (barInterval) return;
+  lastTickAt  = Date.now();
+  lastSavedAt = Date.now();
+  buildBarEl();
+  document.addEventListener('visibilitychange', onBarVisibilityChange);
+  barInterval = setInterval(barTick, 1000);
+}
+
+function stopStarBar() {
+  if (barInterval) { clearInterval(barInterval); barInterval = null; }
+  document.removeEventListener('visibilitychange', onBarVisibilityChange);
+  saveStarState(true).catch(() => {});
+  removeBarEl();
 }
 
 // ── Per-doc enable state ──────────────────────────────────────────────────────
@@ -1073,6 +1011,11 @@ async function startDocFeatures() {
 
   // Daily streak (cross-session) — load count for popup display
   loadDailyStreak().catch(() => {});
+
+  // Power-up bar & daily stars
+  cleanupStarStorage().catch(() => {});
+  await loadStarState();
+  startStarBar();
 }
 
 async function stopDocFeatures() {
@@ -1102,6 +1045,9 @@ async function stopDocFeatures() {
   wcLastReading     = -1;
   wcStabilityTicks  = 0;
   wcCeiling         = 0;
+
+  stopStarBar();
+  starState = { tier: 0, barSeconds: 0, lastDate: '' };
 }
 
 // Activate on load if this doc has been enabled previously.
@@ -1128,8 +1074,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           fadeEnabled,
           flowStreakMinutes,
           dailyStreak:       dailyStreakCount,
-          treeState,
-          growth:            currentGrowth(),
+          docId:             DOC_ID,
+          starTier:          starState.tier,
+          starBarSeconds:    Math.round(starState.barSeconds),
         });
         break;
       case 'enableForDoc':

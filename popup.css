@@ -222,10 +222,10 @@ h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.1px; }
 }
 .btn.stop:hover { background: #fad2cf; }
 
-/* ── Forest section ── */
-.forest-section { padding: 0; }
+/* ── Stars section ── */
+.stars-section { padding: 0; }
 
-.forest-summary-btn {
+.stars-summary-btn {
   width: 100%;
   display: flex;
   align-items: center;
@@ -239,9 +239,9 @@ h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.1px; }
   color: inherit;
   transition: background 0.15s;
 }
-.forest-summary-btn:hover { background: #f8f9fa; }
+.stars-summary-btn:hover { background: #f8f9fa; }
 
-.forest-summary-text {
+.stars-summary-text {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -249,13 +249,13 @@ h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.1px; }
   min-width: 0;
 }
 
-.forest-label {
+.stars-label {
   font-weight: 500;
   color: #3c4043;
   font-size: 14px;
 }
 
-.forest-summary {
+.stars-summary {
   font-size: 12px;
   color: #5f6368;
   white-space: nowrap;
@@ -263,57 +263,57 @@ h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.1px; }
   text-overflow: ellipsis;
 }
 
-.forest-chevron {
+.stars-chevron {
   font-size: 11px;
   color: #9aa0a6;
   transition: transform 0.2s ease;
   flex-shrink: 0;
 }
-.forest-summary-btn[aria-expanded="true"] .forest-chevron {
+.stars-summary-btn[aria-expanded="true"] .stars-chevron {
   transform: rotate(180deg);
 }
 
-.forest-grove {
+.stars-history {
   padding: 0 12px 14px;
   display: flex;
-  gap: 4px;
+  gap: 6px;
   overflow-x: auto;
   scrollbar-width: thin;
 }
-.forest-grove::-webkit-scrollbar        { height: 4px; }
-.forest-grove::-webkit-scrollbar-thumb  { background: #dadce0; border-radius: 2px; }
+.stars-history::-webkit-scrollbar       { height: 4px; }
+.stars-history::-webkit-scrollbar-thumb { background: #dadce0; border-radius: 2px; }
 
-.forest-day-col {
+.stars-day-col {
   flex: 0 0 22px;
   display: flex;
-  flex-direction: column-reverse;
+  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   padding-top: 4px;
 }
 
-.forest-day-label {
+.stars-day-label {
   font-size: 9px;
   color: #9aa0a6;
-  margin-top: 4px;
   font-variant-numeric: tabular-nums;
 }
 
-.forest-tree-icon {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
-.forest-tree-icon.wilted {
-  filter: saturate(0.25) hue-rotate(-25deg) opacity(0.7);
-  transform: rotate(8deg);
+.stars-icon {
+  font-size: 18px;
+  line-height: 1;
+  text-align: center;
 }
 
-.forest-empty-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #e8eaed;
+/* Tier color match to content.css */
+.stars-icon.tier-0 { color: #b0b6bc; }
+.stars-icon.tier-1 { color: #9aa0a6; text-shadow: 0 0 4px rgba(154,160,166,0.4); }
+.stars-icon.tier-2 { color: #f4a82a; text-shadow: 0 0 4px rgba(244,168,42,0.5); }
+.stars-icon.tier-3 { color: #6b7785; text-shadow: 0 0 4px rgba(107,119,133,0.5); }
+.stars-icon.tier-4 { color: #c5365e; text-shadow: 0 0 4px rgba(197,54,94,0.55); }
+.stars-icon.tier-5 { color: #2a5cb8; text-shadow: 0 0 4px rgba(42,92,184,0.55); }
+.stars-icon.tier-6 {
+  color: #4ec3d6;
+  text-shadow: 0 0 6px rgba(78,195,214,0.75);
 }
 
 
